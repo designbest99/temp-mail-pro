@@ -652,6 +652,7 @@ app.get('/api/tempmail/messages', async (req, res) => {
       const formatted = await Promise.all(rawList.map(async item => {
         let fullText = '';
         let fullHtml = '';
+        let detailDate = '';
         if (item.mail_id) {
           try {
             const detailRes = await axios.get(`https://tempmail.plus/api/mails/${item.mail_id}?email=${encodeURIComponent(address)}`, {
@@ -661,8 +662,31 @@ app.get('/api/tempmail/messages', async (req, res) => {
             if (detailRes.data && detailRes.data.result !== false) {
               fullText = detailRes.data.text || '';
               fullHtml = detailRes.data.html || '';
+              detailDate = detailRes.data.date || '';
             }
           } catch (e) {}
+        }
+
+        // Parse exact UTC timestamp (prefer detailRes.data.date with timezone offset over timezone-less item.time)
+        let createdAtIso = new Date().toISOString();
+        let parsedDate = null;
+        if (detailDate) {
+          const d = new Date(detailDate);
+          if (!isNaN(d.getTime())) parsedDate = d;
+        }
+        if (!parsedDate && item.time) {
+          const tStr = String(item.time).trim();
+          const d = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(tStr)
+            ? new Date(tStr.replace(' ', 'T') + '+02:00') // tempmail.plus list time uses UTC+2 without offset
+            : new Date(tStr);
+          if (!isNaN(d.getTime())) parsedDate = d;
+        }
+        if (parsedDate) {
+          // Guard against clock skew pushing timestamp into the future (which freezes UI at "0s ago")
+          if (parsedDate.getTime() > Date.now() + 5000) {
+            parsedDate = new Date();
+          }
+          createdAtIso = parsedDate.toISOString();
         }
 
         const mailSubject = item.subject || '(No Subject)';
@@ -680,7 +704,7 @@ app.get('/api/tempmail/messages', async (req, res) => {
           intro: (fullText || mailSubject).substring(0, 140),
           text: fullText || mailSubject,
           html: fullHtml || `<div style="padding:15px; font-family:sans-serif; white-space:pre-wrap;">${fullText || mailSubject}</div>`,
-          createdAt: item.time ? new Date(item.time).toISOString() : new Date().toISOString(),
+          createdAt: createdAtIso,
           seen: !item.is_new,
           otpCode: code,
           source: 'mailto.plus'
