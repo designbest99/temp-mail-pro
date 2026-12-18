@@ -8,8 +8,9 @@ const imaps = require('imap-simple');
 const { simpleParser } = require('mailparser');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 app.set('trust proxy', true);
+console.log(`[BOOT] Temp Mail Pro starting (NODE=${process.version}, PORT=${PORT})`);
 
 // Persistent data directory (never repeat issued emails & preserve real SMS timestamps)
 const DATA_DIR = path.join(__dirname, 'data');
@@ -429,6 +430,10 @@ app.post('/api/tempmail/mark-used', (req, res) => {
 
 app.get('/api/tempmail/used-count', (req, res) => {
   res.json({ success: true, totalUsed: usedEmails.size });
+});
+
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ ok: true, uptime: process.uptime() });
 });
 
 app.get('/api/share-info', (req, res) => {
@@ -1831,10 +1836,15 @@ app.post('/api/sms/clear', (req, res) => {
   res.json({ success: true, message: 'SMS inbox cleared' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   const lanUrls = getLanUrls(PORT);
-  console.log(`Temp Mail Pro server running on http://localhost:${PORT}`);
+  console.log(`Temp Mail Pro server running on http://0.0.0.0:${PORT}`);
+  console.log(`Local URL: http://localhost:${PORT}`);
   lanUrls.forEach(u => console.log(`LAN / Wi-Fi Share Link: ${u}`));
   console.log(`Loaded ${usedEmails.size} previously used emails (never repeated).`);
   console.log(`Loaded ${Object.keys(liveSmsTimestamps).length} cached live SMS timestamps.`);
+});
+server.on('error', (err) => {
+  console.error('[FATAL] Server listen error:', err);
+  process.exit(1);
 });
