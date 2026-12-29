@@ -248,14 +248,26 @@
           </div>
 
           <div class="pt-2 border-t border-red-500/25 space-y-2">
-            <div class="text-xs text-slate-300 leading-relaxed">
-              <strong>ধাপ ২ (ঐচ্ছিক — এই অ্যাপের ইনবক্সেই আসল কোড দেখতে):</strong> নিরাপত্তার কারণে Google পাসওয়ার্ড ছাড়া কোনো অ্যাপকে ইনবক্স পড়তে দেয় না। তাই নিচে <b>১৬-অক্ষরের Google App Password</b> দিয়ে কানেক্ট করলে আপনার জিমেইলের আসল কোড (<b>Inbox + Spam</b>) সরাসরি নিচে দেখা যাবে:
-              <span class="text-[11px] text-slate-400 block mt-0.5">Google Account → Security → 2-Step Verification (ON) → App passwords → নতুন 16-অক্ষরের কোড বানিয়ে এখানে দিন।</span>
+            <div class="text-xs text-slate-300 leading-relaxed space-y-1">
+              <div>
+                <strong>ধাপ ২ (ঐচ্ছিক — এই অ্যাপের ইনবক্সেই আসল কোড দেখতে):</strong> Google কখনোই <b>সাধারণ Gmail পাসওয়ার্ড</b> গ্রহণ করে না। তাই নিচের বাটন থেকে <b>১৬-অক্ষরের App Password</b> তৈরি করে পেস্ট করুন (যেমন: <code class="text-emerald-300">abcd efgh ijkl mnop</code>):
+              </div>
+              <div class="flex items-center gap-2 flex-wrap pt-0.5">
+                <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-[11px] transition-all">
+                  🔑 <span>App Password তৈরি করুন →</span>
+                </a>
+                <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-[11px] transition-all">
+                  🛡️ <span>2-Step Verification ON করুন</span>
+                </a>
+              </div>
             </div>
 
             <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <input type="email" id="inlineSyncGmailEmail" placeholder="yourgmail@gmail.com" class="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:border-indigo-500 focus:outline-none">
-              <input type="password" id="inlineSyncGmailPass" placeholder="16-char Google App Password" class="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:border-indigo-500 focus:outline-none">
+              <div class="relative flex-1 min-w-[180px] flex items-center">
+                <input type="password" id="inlineSyncGmailPass" placeholder="16-letter App Password (abcd efgh ijkl mnop)" class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-200 font-mono focus:border-indigo-500 focus:outline-none">
+                <button type="button" id="toggleInlinePassBtn" title="Show/Hide" class="absolute right-2 text-slate-400 hover:text-slate-200 text-xs cursor-pointer">👁️</button>
+              </div>
               <button id="inlineConnectGmailSyncBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition-all shrink-0 cursor-pointer">
                 Connect Sync
               </button>

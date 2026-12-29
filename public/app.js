@@ -328,7 +328,11 @@ const inlineSyncGmailPass = document.getElementById('inlineSyncGmailPass');
 const inlineConnectGmailSyncBtn = document.getElementById('inlineConnectGmailSyncBtn');
 const inlineDisconnectGmailSyncBtn = document.getElementById('inlineDisconnectGmailSyncBtn');
 const inlineSyncStatusMsg = document.getElementById('inlineSyncStatusMsg');
+const toggleInlinePassBtn = document.getElementById('toggleInlinePassBtn');
 
+const usedDotAliases = new Set();
+
+// Generate clean, natural 1-dot or 2-dot Gmail alias (avoids suspicious 8-10 dot spam-looking addresses!)
 function generateSingleDotAlias(rawEmail, targetDomain = null) {
   let [user, dom] = String(rawEmail || '').toLowerCase().trim().split('@');
   user = (user || '').replace(/\./g, '').split('+')[0].replace(/[^a-z0-9]/g, '');
@@ -341,22 +345,26 @@ function generateSingleDotAlias(rawEmail, targetDomain = null) {
   const len = user.length;
   if (len <= 2) return `${user}@${domain}`;
 
-  const chars = user.split('');
-  let result = chars[0];
-
+  const candidates = [];
+  // 1-dot clean variations first (highest acceptance rate on Meta/Facebook/etc.)
   for (let i = 1; i < len; i++) {
-    if (Math.random() > 0.45) {
-      result += '.';
+    candidates.push(`${user.slice(0, i)}.${user.slice(i)}@${domain}`);
+  }
+  // 2-dot clean variations next
+  if (len >= 4) {
+    for (let i = 1; i < len - 1; i++) {
+      for (let j = i + 1; j < len; j++) {
+        candidates.push(`${user.slice(0, i)}.${user.slice(i, j)}.${user.slice(j)}@${domain}`);
+      }
     }
-    result += chars[i];
   }
 
-  // Ensure at least one dot is present for the alias variation
-  if (!result.includes('.')) {
-    result = `${user.slice(0, 1)}.${user.slice(1)}`;
-  }
-
-  return `${result}@${domain}`;
+  // Prefer an unused alias first
+  const fresh = candidates.filter(c => !usedDotAliases.has(c));
+  const pool = fresh.length > 0 ? fresh : candidates;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  usedDotAliases.add(pick);
+  return pick;
 }
 
 function updateGmailSyncUI(syncInfo) {
@@ -1466,11 +1474,19 @@ async function connectGmailSync(fromInline = false) {
 
   let email = (emailEl?.value || state.linkedGmail || '').trim();
   const pass = (passEl?.value || '').trim();
+  const compactPass = pass.replace(/\s+/g, '');
 
-  if (!email || !pass) {
+  if (!email || !compactPass) {
     if (msgEl) {
       msgEl.textContent = 'আপনার আসল Gmail ও 16-অক্ষরের Google App Password দিন!';
       msgEl.className = 'text-xs text-rose-400 font-semibold';
+    }
+    return;
+  }
+  if (!/^[a-zA-Z]{16}$/.test(compactPass)) {
+    if (msgEl) {
+      msgEl.textContent = `⚠️ আপনি ${compactPass.length} অক্ষরের পাসওয়ার্ড দিয়েছেন (সাধারণ Gmail পাসওয়ার্ড Google গ্রহণ করে না!)। ওপরের "🔑 App Password তৈরি করুন" বাটন থেকে 16-অক্ষরের ইংরেজি App Password (যেমন: abcd efgh ijkl mnop) বানিয়ে এখানে পেস্ট করুন।`;
+      msgEl.className = 'text-[11px] text-amber-300 font-semibold';
     }
     return;
   }
@@ -1568,6 +1584,11 @@ function setupEventListeners() {
   }
   if (inlineDisconnectGmailSyncBtn) {
     inlineDisconnectGmailSyncBtn.addEventListener('click', disconnectGmailSync);
+  }
+  if (toggleInlinePassBtn && inlineSyncGmailPass) {
+    toggleInlinePassBtn.addEventListener('click', () => {
+      inlineSyncGmailPass.type = inlineSyncGmailPass.type === 'password' ? 'text' : 'password';
+    });
   }
 
   if (mainDomainSelect) {

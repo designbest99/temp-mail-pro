@@ -1366,12 +1366,13 @@ app.post('/api/gmail/connect', async (req, res) => {
     if (connection) {
       try { await connection.end(); } catch (e) {}
     }
+    console.warn(`Gmail IMAP connect failed for ${cleanEmail}:`, error?.message || error);
     const errText = String(error?.message || '').toLowerCase();
     let friendly = 'Gmail connection failed. 16-অক্ষরের Google App Password দিন (সাধারণ Gmail পাসওয়ার্ড কাজ করে না)।';
     if (errText.includes('timeout') || errText.includes('enotfound') || errText.includes('econnrefused')) {
       friendly = 'Google IMAP সার্ভারে কানেক্ট করা যায়নি (নেটওয়ার্ক টাইমআউট)। আবার চেষ্টা করুন।';
     } else if (errText.includes('application-specific password') || errText.includes('invalid credentials') || errText.includes('auth')) {
-      friendly = 'ভুল Email বা App Password! Google Account → Security → 2-Step Verification চালু করে নতুন 16-অক্ষরের App Password বানিয়ে দিন।';
+      friendly = 'ভুল Email বা App Password! সাধারণ Gmail পাসওয়ার্ড Google গ্রহণ করে না — https://myaccount.google.com/apppasswords থেকে 16-অক্ষরের App Password বানিয়ে দিন।';
     }
     res.status(400).json({
       success: false,
