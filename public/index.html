@@ -214,30 +214,60 @@
               <strong class="text-emerald-400">100% Real Live Inbox:</strong> Use this address on Facebook, TikTok, Instagram, Discord or any website to receive real verification codes!
             </span>
           </div>
-          <button id="quickSwitchRealBtn" class="hidden text-xs text-indigo-400 hover:text-indigo-300 font-bold underline">
-            Switch to @sharklasers.com (Instant Real Codes) →
+          <button id="quickSwitchRealBtn" class="hidden text-xs text-indigo-400 hover:text-indigo-300 font-bold underline cursor-pointer">
+            Switch to @mailto.plus (Instant Real Codes) →
           </button>
         </div>
 
-        <!-- Link Your Real Gmail Box (Shown when @gmail.com is selected) -->
+        <!-- Link Your Real Gmail Box (Shown when @gmail.com / @googlemail.com is selected) -->
         <div id="gmailLinkCard" class="hidden p-4 rounded-xl bg-red-950/40 border border-red-500/40 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <span class="text-xs font-bold text-red-300 flex items-center gap-1.5">
               <span>🔴</span>
-              <span>আপনার আসল জিমেইলে ওটিপি পাওয়ার জন্য (Receive OTP in YOUR Gmail):</span>
+              <span>আপনার আসল জিমেইলে ওটিপি পাওয়ার জন্য (Gmail Dot/Plus Alias + Live Sync):</span>
             </span>
-            <span id="linkedGmailStatusBadge" class="hidden text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">
-              Linked: <strong id="linkedGmailLabel">none</strong>
-            </span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="linkedGmailStatusBadge" class="hidden text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">
+                Linked: <strong id="linkedGmailLabel">none</strong>
+              </span>
+              <span id="inlineSyncStatusBadge" class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">
+                Live Sync: Off
+              </span>
+            </div>
           </div>
+
           <p class="text-xs text-slate-300 leading-relaxed">
-            গুগল যাতে আসল ওটিপি সরাসরি আপনার জিমেইলে পাঠাতে পারে, সেজন্য আপনার আসল জিমেইল অ্যাড্রেসটি এখানে একবার লিখুন। সিস্টেম স্বয়ংক্রিয়ভাবে আপনার জিমেইলের ডট-অ্যালিয়াস তৈরি করবে এবং যেকোনো ওয়েবসাইটে দিলে আসল কোড সরাসরি আপনার জিমেইল অ্যাপে চলে যাবে!
+            <strong>ধাপ ১:</strong> আপনার <b>আসল</b> জিমেইল এখানে লিখে <b>"জিমেইল লিংক করুন"</b> দিন। সিস্টেম আপনার জিমেইলের <b>ডট-অ্যালিয়াস</b> (যেমন <code class="text-amber-300">sa.dik@gmail.com</code>) তৈরি করবে — ওয়েবসাইটে দিলে গুগল আসল কোড <b>আপনার নিজের জিমেইল অ্যাপে</b> পাঠাবে।
           </p>
+
           <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
             <input type="text" id="myRealGmailInput" placeholder="আপনার আসল জিমেইল (যেমন: yourname@gmail.com)" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-200 font-mono focus:border-red-500 focus:outline-none">
-            <button id="setMyRealGmailBtn" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-md transition-all shrink-0">
+            <button id="setMyRealGmailBtn" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-md transition-all shrink-0 cursor-pointer">
               জিমেইল লিংক করুন
             </button>
+          </div>
+
+          <div class="pt-2 border-t border-red-500/25 space-y-2">
+            <div class="text-xs text-slate-300 leading-relaxed">
+              <strong>ধাপ ২ (ঐচ্ছিক — এই অ্যাপের ইনবক্সেই আসল কোড দেখতে):</strong> নিরাপত্তার কারণে Google পাসওয়ার্ড ছাড়া কোনো অ্যাপকে ইনবক্স পড়তে দেয় না। তাই নিচে <b>১৬-অক্ষরের Google App Password</b> দিয়ে কানেক্ট করলে আপনার জিমেইলের আসল কোড (<b>Inbox + Spam</b>) সরাসরি নিচে দেখা যাবে:
+              <span class="text-[11px] text-slate-400 block mt-0.5">Google Account → Security → 2-Step Verification (ON) → App passwords → নতুন 16-অক্ষরের কোড বানিয়ে এখানে দিন।</span>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+              <input type="email" id="inlineSyncGmailEmail" placeholder="yourgmail@gmail.com" class="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:border-indigo-500 focus:outline-none">
+              <input type="password" id="inlineSyncGmailPass" placeholder="16-char Google App Password" class="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:border-indigo-500 focus:outline-none">
+              <button id="inlineConnectGmailSyncBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition-all shrink-0 cursor-pointer">
+                Connect Sync
+              </button>
+              <button id="inlineDisconnectGmailSyncBtn" class="hidden px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-700 text-slate-200 font-bold text-xs border border-slate-700 transition-all shrink-0 cursor-pointer">
+                Disconnect
+              </button>
+            </div>
+            <div id="inlineSyncStatusMsg" class="text-[11px] text-slate-400"></div>
+          </div>
+
+          <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+            ⚠️ <strong>সতর্কতা:</strong> উপরের <strong>⚡ Get Code</strong> বাটনটি শুধু ডেমো/টেস্ট কোড দেয় (আসল ওয়েবসাইট নেবে না)। কোনো App Password ছাড়াই আসল কোড এখানে পেতে চাইলে <code class="text-emerald-300">@mailto.plus</code>, <code class="text-emerald-300">@fexbox.org</code> বা <code class="text-emerald-300">@fldubai.com</code> ব্যবহার করুন।
           </div>
         </div>
 

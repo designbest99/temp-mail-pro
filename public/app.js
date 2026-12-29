@@ -322,12 +322,21 @@ const myRealGmailInput = document.getElementById('myRealGmailInput');
 const setMyRealGmailBtn = document.getElementById('setMyRealGmailBtn');
 const linkedGmailStatusBadge = document.getElementById('linkedGmailStatusBadge');
 const linkedGmailLabel = document.getElementById('linkedGmailLabel');
+const inlineSyncStatusBadge = document.getElementById('inlineSyncStatusBadge');
+const inlineSyncGmailEmail = document.getElementById('inlineSyncGmailEmail');
+const inlineSyncGmailPass = document.getElementById('inlineSyncGmailPass');
+const inlineConnectGmailSyncBtn = document.getElementById('inlineConnectGmailSyncBtn');
+const inlineDisconnectGmailSyncBtn = document.getElementById('inlineDisconnectGmailSyncBtn');
+const inlineSyncStatusMsg = document.getElementById('inlineSyncStatusMsg');
 
-function generateSingleDotAlias(rawEmail) {
-  let [user, domain] = rawEmail.toLowerCase().trim().split('@');
-  user = user.replace(/[^a-z0-9]/g, '');
-  if (!user) user = 'example';
-  domain = 'gmail.com';
+function generateSingleDotAlias(rawEmail, targetDomain = null) {
+  let [user, dom] = String(rawEmail || '').toLowerCase().trim().split('@');
+  user = (user || '').replace(/\./g, '').split('+')[0].replace(/[^a-z0-9]/g, '');
+  if (!user) return '';
+
+  const domain = (targetDomain === 'googlemail.com' || (!targetDomain && dom === 'googlemail.com'))
+    ? 'googlemail.com'
+    : 'gmail.com';
 
   const len = user.length;
   if (len <= 2) return `${user}@${domain}`;
@@ -350,19 +359,91 @@ function generateSingleDotAlias(rawEmail) {
   return `${result}@${domain}`;
 }
 
+function updateGmailSyncUI(syncInfo) {
+  const connected = !!(syncInfo && syncInfo.connected);
+  const email = syncInfo?.email || '';
+  const err = syncInfo?.error || '';
+  state.isGmailSynced = connected;
+
+  if (inlineSyncStatusBadge) {
+    if (connected) {
+      inlineSyncStatusBadge.textContent = `Live Sync: ON (${email})`;
+      inlineSyncStatusBadge.className = 'text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/40 font-bold';
+    } else {
+      inlineSyncStatusBadge.textContent = 'Live Sync: Off';
+      inlineSyncStatusBadge.className = 'text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/30';
+    }
+  }
+  if (inlineDisconnectGmailSyncBtn) {
+    inlineDisconnectGmailSyncBtn.classList.toggle('hidden', !connected);
+  }
+  if (inlineConnectGmailSyncBtn) {
+    inlineConnectGmailSyncBtn.textContent = connected ? 'Connected ✓' : 'Connect Sync';
+    inlineConnectGmailSyncBtn.classList.toggle('bg-emerald-600', connected);
+    inlineConnectGmailSyncBtn.classList.toggle('bg-indigo-600', !connected);
+  }
+  if (inlineSyncStatusMsg) {
+    if (connected && err) {
+      inlineSyncStatusMsg.textContent = `⚠️ Sync warning: ${err}`;
+      inlineSyncStatusMsg.className = 'text-[11px] text-amber-400 font-semibold';
+    } else if (connected) {
+      inlineSyncStatusMsg.textContent = `🟢 Live synced with ${email} (Inbox + Spam চেক হচ্ছে)`;
+      inlineSyncStatusMsg.className = 'text-[11px] text-emerald-400 font-semibold';
+    } else if (err) {
+      inlineSyncStatusMsg.textContent = `❌ ${err}`;
+      inlineSyncStatusMsg.className = 'text-[11px] text-rose-400 font-semibold';
+    }
+  }
+  if (syncStatusMsg && connected) {
+    syncStatusMsg.textContent = err
+      ? `⚠️ Sync warning: ${err}`
+      : `🟢 Connected to ${email} (Inbox + Spam syncing live)`;
+    syncStatusMsg.className = err
+      ? 'text-xs text-amber-400 font-semibold'
+      : 'text-xs text-emerald-400 font-bold';
+  }
+  if (connectGmailSyncBtn) {
+    connectGmailSyncBtn.textContent = connected ? 'Connected ✓' : 'Connect Sync';
+    connectGmailSyncBtn.classList.toggle('bg-emerald-600', connected);
+    connectGmailSyncBtn.classList.toggle('bg-indigo-600', !connected);
+  }
+}
+
+async function checkGmailSyncStatus() {
+  try {
+    const res = await fetch('/api/gmail/status');
+    const data = await res.json();
+    updateGmailSyncUI(data);
+    if (data.email) {
+      if (inlineSyncGmailEmail && !inlineSyncGmailEmail.value) inlineSyncGmailEmail.value = data.email;
+      if (syncGmailEmail && !syncGmailEmail.value) syncGmailEmail.value = data.email;
+    }
+  } catch (e) {}
+}
+
 function updateDomainNoticeUI(domain) {
   if (!domainStatusIcon || !domainStatusText) return;
   const isGmailType = domain && (domain.includes('gmail.com') || domain.includes('gmail.con') || domain.includes('googlemail.com') || domain.startsWith('a@gmail'));
   if (isGmailType) {
     domainStatusIcon.textContent = '🔴';
-    domainStatusText.innerHTML = '<strong class="text-amber-400">@gmail.com / a@gmail.com Mode:</strong> Click the green <strong>⚡ Get Code</strong> button for instant code in this inbox, or connect Live Sync below!';
+    if (domain && domain.includes('gmail.con')) {
+      domainStatusText.innerHTML = '<strong class="text-rose-400">সতর্কতা (@gmail.con):</strong> <code class="text-rose-300">gmail.con</code> কোনো আসল Google ডোমেইন নয় (ইমেইল বাউন্স করবে)। আসল কোডের জন্য আপনার <strong>@gmail.com</strong> লিংক করুন অথবা <strong>@mailto.plus</strong> নিন।';
+    } else if (state.linkedGmail) {
+      domainStatusText.innerHTML = state.isGmailSynced
+        ? `<strong class="text-emerald-400">Gmail Live Sync Active:</strong> <code class="text-indigo-300">${escapeHtml(state.linkedGmail)}</code>-এর ডট-অ্যালিয়াসে আসা আসল কোড নিচে সরাসরি দেখাবে!`
+        : `<strong class="text-amber-400">Gmail Dot Alias Mode:</strong> আসল কোড আপনার <code class="text-emerald-300">${escapeHtml(state.linkedGmail)}</code> অ্যাপে যাবে। এখানেই দেখতে চাইলে নিচে <strong>16-char App Password</strong> দিয়ে Live Sync করুন।`;
+    } else {
+      domainStatusText.innerHTML = '<strong class="text-amber-400">Gmail Mode:</strong> র‍্যান্ডম Gmail-এ আপনার কাছে কোড আসবে না! নিচে আপনার <strong>আসল জিমেইল</strong> লিখে <strong>"জিমেইল লিংক করুন"</strong> দিন।';
+    }
     if (quickSwitchRealBtn) quickSwitchRealBtn.classList.remove('hidden');
     if (gmailLinkCard) gmailLinkCard.classList.remove('hidden');
 
     if (state.linkedGmail) {
       if (linkedGmailStatusBadge) linkedGmailStatusBadge.classList.remove('hidden');
       if (linkedGmailLabel) linkedGmailLabel.textContent = state.linkedGmail;
-      if (myRealGmailInput) myRealGmailInput.value = state.linkedGmail;
+      if (myRealGmailInput && !myRealGmailInput.value) myRealGmailInput.value = state.linkedGmail;
+      if (inlineSyncGmailEmail && !inlineSyncGmailEmail.value) inlineSyncGmailEmail.value = state.linkedGmail;
+      if (syncGmailEmail && !syncGmailEmail.value) syncGmailEmail.value = state.linkedGmail;
     }
   } else {
     domainStatusIcon.textContent = '⚡';
@@ -424,6 +505,7 @@ async function initApp() {
   } catch (e) {}
 
   startLiveTimeTicker();
+  await checkGmailSyncStatus();
 
   if (state.activeAddress && state.activeToken) {
     activeEmailText.textContent = state.activeAddress;
@@ -585,11 +667,16 @@ async function fetchMessages(showSpinner = false) {
   }
 
   try {
-    const url = `/api/tempmail/messages?token=${encodeURIComponent(state.activeToken || '')}&address=${encodeURIComponent(state.activeAddress)}`;
+    const forceParam = showSpinner ? '&force=1' : '';
+    const url = `/api/tempmail/messages?token=${encodeURIComponent(state.activeToken || '')}&address=${encodeURIComponent(state.activeAddress)}${forceParam}`;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${state.activeToken}` }
     });
     const data = await res.json();
+
+    if (data.gmailSync) {
+      updateGmailSyncUI(data.gmailSync);
+    }
 
     if (data.success && Array.isArray(data.messages)) {
       const fetched = data.messages;
@@ -798,7 +885,7 @@ function renderMessages(list) {
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-bold text-sm text-slate-100 group-hover:text-indigo-300 transition-colors">${escapeHtml(msg.fromName)}</span>
               <span class="text-xs text-slate-500 font-mono hidden sm:inline">&lt;${escapeHtml(msg.from)}&gt;</span>
-              ${msg.source === 'gmail' ? '<span class="text-[10px] bg-red-500/20 text-red-300 px-1.5 py-0.2 rounded border border-red-500/30">Gmail</span>' : ''}
+              ${msg.source === 'gmail' ? `<span class="text-[10px] bg-red-500/20 text-red-300 px-1.5 py-0.2 rounded border border-red-500/30">Gmail${msg.folder ? ' · ' + escapeHtml(msg.folder) : ''}</span>` : ''}
               ${msg.source === 'simulated' ? '<span class="text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.2 rounded border border-pink-500/30">Verified</span>' : ''}
               ${msg.source === 'guerrilla' ? '<span class="text-[10px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.2 rounded border border-cyan-500/30">Live Mail</span>' : ''}
               ${msg.otpCode ? `
@@ -1370,22 +1457,35 @@ function deleteAllGmailAliases() {
   showToast('All generated Gmail aliases deleted!', 'info');
 }
 
-// --- Live Gmail IMAP Sync Connect ---
-async function connectGmailSync() {
-  const email = syncGmailEmail.value.trim();
-  const pass = syncGmailPass.value.trim();
+// --- Live Gmail IMAP Sync Connect / Disconnect ---
+async function connectGmailSync(fromInline = false) {
+  const emailEl = fromInline ? inlineSyncGmailEmail : syncGmailEmail;
+  const passEl = fromInline ? inlineSyncGmailPass : syncGmailPass;
+  const btnEl = fromInline ? inlineConnectGmailSyncBtn : connectGmailSyncBtn;
+  const msgEl = fromInline ? inlineSyncStatusMsg : syncStatusMsg;
+
+  let email = (emailEl?.value || state.linkedGmail || '').trim();
+  const pass = (passEl?.value || '').trim();
 
   if (!email || !pass) {
-    syncStatusMsg.textContent = 'Email and App Password required!';
-    syncStatusMsg.className = 'text-xs text-rose-400 font-semibold';
+    if (msgEl) {
+      msgEl.textContent = 'আপনার আসল Gmail ও 16-অক্ষরের Google App Password দিন!';
+      msgEl.className = 'text-xs text-rose-400 font-semibold';
+    }
     return;
   }
+  if (!email.includes('@')) email += '@gmail.com';
+  email = email.toLowerCase();
 
   try {
-    connectGmailSyncBtn.disabled = true;
-    connectGmailSyncBtn.textContent = 'Connecting...';
-    syncStatusMsg.textContent = 'Connecting to Google IMAP server...';
-    syncStatusMsg.className = 'text-xs text-indigo-400';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Connecting...';
+    }
+    if (msgEl) {
+      msgEl.textContent = 'Google IMAP সার্ভারে কানেক্ট হচ্ছে...';
+      msgEl.className = 'text-xs text-indigo-400';
+    }
 
     const res = await fetch('/api/gmail/connect', {
       method: 'POST',
@@ -1397,42 +1497,103 @@ async function connectGmailSync() {
 
     if (data.success) {
       state.isGmailSynced = true;
-      syncStatusMsg.textContent = '🟢 Gmail connected successfully! Inbox is syncing live.';
-      syncStatusMsg.className = 'text-xs text-emerald-400 font-bold';
-      connectGmailSyncBtn.textContent = 'Connected ✓';
-      connectGmailSyncBtn.classList.replace('bg-indigo-600', 'bg-emerald-600');
-      showToast('Gmail Live Sync Connected!', 'success');
+      if (inlineSyncGmailEmail) inlineSyncGmailEmail.value = email;
+      if (syncGmailEmail) syncGmailEmail.value = email;
+      if (!state.linkedGmail) {
+        state.linkedGmail = email;
+        localStorage.setItem('tmp_linked_gmail', email);
+        if (myRealGmailInput) myRealGmailInput.value = email;
+        if (gmailBaseInput) gmailBaseInput.value = email;
+      }
+      updateGmailSyncUI({ connected: true, email, error: null });
+      updateDomainNoticeUI(mainDomainSelect?.value || 'gmail.com');
+      showToast('Gmail Live Sync Connected! (Inbox + Spam)', 'success');
       sounds.playSuccessChime();
-
       fetchMessages(true);
     } else {
-      syncStatusMsg.textContent = data.error || 'Connection failed';
-      syncStatusMsg.className = 'text-xs text-rose-400 font-semibold';
-      connectGmailSyncBtn.textContent = 'Try Again';
+      updateGmailSyncUI({ connected: false, email: '', error: data.error || 'Connection failed' });
+      if (msgEl) {
+        msgEl.textContent = `❌ ${data.error || 'Connection failed'}`;
+        msgEl.className = 'text-xs text-rose-400 font-semibold';
+      }
+      if (btnEl) btnEl.textContent = 'Try Again';
     }
   } catch (err) {
-    syncStatusMsg.textContent = 'Network error while connecting to Gmail';
-    syncStatusMsg.className = 'text-xs text-rose-400 font-semibold';
+    if (msgEl) {
+      msgEl.textContent = 'Network error while connecting to Gmail';
+      msgEl.className = 'text-xs text-rose-400 font-semibold';
+    }
   } finally {
-    connectGmailSyncBtn.disabled = false;
+    if (btnEl) btnEl.disabled = false;
   }
+}
+
+async function disconnectGmailSync() {
+  try {
+    await fetch('/api/gmail/disconnect');
+  } catch (e) {}
+  updateGmailSyncUI({ connected: false, email: '', error: null });
+  if (inlineSyncStatusMsg) {
+    inlineSyncStatusMsg.textContent = 'Gmail Live Sync ডিসকানেক্ট করা হয়েছে।';
+    inlineSyncStatusMsg.className = 'text-[11px] text-slate-400';
+  }
+  updateDomainNoticeUI(mainDomainSelect?.value || 'gmail.com');
+  showToast('Gmail Live Sync disconnected', 'info');
+}
+
+function applyLinkedGmailAlias(targetDomain = 'gmail.com', toastText = null) {
+  if (!state.linkedGmail) return false;
+  const alias = generateSingleDotAlias(state.linkedGmail, targetDomain);
+  if (!alias) return false;
+  state.activeAddress = alias;
+  state.activeToken = 'gmail_token_' + btoa(alias);
+  state.selectedDomain = targetDomain;
+  localStorage.setItem('tmp_address', alias);
+  localStorage.setItem('tmp_token', state.activeToken);
+  localStorage.setItem('tmp_domain', targetDomain);
+  activeEmailText.textContent = alias;
+  if (mainDomainSelect) mainDomainSelect.value = targetDomain;
+  updateDomainNoticeUI(targetDomain);
+  addToHistory(alias, state.activeToken);
+  if (toastText) showToast(toastText.replace('{alias}', alias), 'success');
+  sounds.playSuccessChime();
+  fetchMessages(true);
+  return true;
 }
 
 // --- Setup Event Listeners ---
 function setupEventListeners() {
+  if (inlineConnectGmailSyncBtn) {
+    inlineConnectGmailSyncBtn.addEventListener('click', () => connectGmailSync(true));
+  }
+  if (inlineDisconnectGmailSyncBtn) {
+    inlineDisconnectGmailSyncBtn.addEventListener('click', disconnectGmailSync);
+  }
+
   if (mainDomainSelect) {
     mainDomainSelect.addEventListener('change', () => {
       const selected = mainDomainSelect.value;
       updateDomainNoticeUI(selected);
+      if (selected === 'gmail.com' || selected === 'googlemail.com') {
+        if (state.linkedGmail) {
+          applyLinkedGmailAlias(selected, `New Gmail Dot Alias: {alias} (Routes to ${state.linkedGmail})`);
+        } else {
+          state.selectedDomain = selected;
+          activeEmailText.textContent = 'নিচে আপনার আসল Gmail লিখুন →';
+          if (myRealGmailInput) myRealGmailInput.focus();
+          showToast('আগে নিচের লাল বক্সে আপনার আসল জিমেইল লিখে লিংক করুন!', 'info');
+        }
+        return;
+      }
       createNewAccount(null, selected);
     });
   }
 
   if (quickSwitchRealBtn) {
     quickSwitchRealBtn.addEventListener('click', () => {
-      if (mainDomainSelect) mainDomainSelect.value = 'fldubai.com';
-      updateDomainNoticeUI('fldubai.com');
-      createNewAccount(null, 'fldubai.com');
+      if (mainDomainSelect) mainDomainSelect.value = 'mailto.plus';
+      updateDomainNoticeUI('mailto.plus');
+      createNewAccount(null, 'mailto.plus');
     });
   }
 
@@ -1467,48 +1628,41 @@ function setupEventListeners() {
 
   if (setMyRealGmailBtn) {
     setMyRealGmailBtn.addEventListener('click', () => {
-      let raw = myRealGmailInput.value.trim();
+      let raw = (myRealGmailInput.value || '').trim();
       if (!raw) {
-        showToast('Please enter your Gmail address', 'error');
+        showToast('অনুগ্রহ করে আপনার আসল জিমেইল লিখুন', 'error');
+        myRealGmailInput.focus();
         return;
       }
       if (!raw.includes('@')) raw += '@gmail.com';
       raw = raw.toLowerCase();
+      if (!raw.endsWith('@gmail.com') && !raw.endsWith('@googlemail.com')) {
+        showToast('দয়া করে একটি সঠিক @gmail.com অ্যাড্রেস দিন!', 'error');
+        return;
+      }
 
       state.linkedGmail = raw;
       localStorage.setItem('tmp_linked_gmail', raw);
 
       if (gmailBaseInput) gmailBaseInput.value = raw;
       if (syncGmailEmail) syncGmailEmail.value = raw;
+      if (inlineSyncGmailEmail) inlineSyncGmailEmail.value = raw;
 
-      const alias = generateSingleDotAlias(raw);
-      state.activeAddress = alias;
-      state.activeToken = 'gmail_token_' + btoa(alias);
-      localStorage.setItem('tmp_address', alias);
-      localStorage.setItem('tmp_token', state.activeToken);
-      activeEmailText.textContent = alias;
-
-      updateDomainNoticeUI('gmail.com');
-      addToHistory(alias, state.activeToken);
-
-      showToast(`Linked: ${raw}! Codes sent to ${alias} will go to your Gmail!`, 'success');
-      sounds.playSuccessChime();
+      const targetDomain = (mainDomainSelect?.value === 'googlemail.com') ? 'googlemail.com' : 'gmail.com';
+      applyLinkedGmailAlias(targetDomain, `Linked: ${raw}! আসল কোড আপনার Gmail-এ যাবে ({alias})`);
     });
   }
 
   randomNewBtn.addEventListener('click', () => {
     const domain = mainDomainSelect?.value || 'fldubai.com';
-    if (domain === 'gmail.com' && state.linkedGmail) {
-      const alias = generateSingleDotAlias(state.linkedGmail);
-      state.activeAddress = alias;
-      state.activeToken = 'gmail_token_' + btoa(alias);
-      localStorage.setItem('tmp_address', alias);
-      localStorage.setItem('tmp_token', state.activeToken);
-      activeEmailText.textContent = alias;
-      addToHistory(alias, state.activeToken);
-      showToast(`New Alias: ${alias} (Routes to ${state.linkedGmail})`, 'success');
-      sounds.playSuccessChime();
-      fetchMessages(true);
+    if (domain === 'gmail.com' || domain === 'googlemail.com') {
+      if (state.linkedGmail) {
+        applyLinkedGmailAlias(domain, `New Alias: {alias} (Routes to ${state.linkedGmail})`);
+      } else {
+        if (gmailLinkCard) gmailLinkCard.classList.remove('hidden');
+        if (myRealGmailInput) myRealGmailInput.focus();
+        showToast('আগে আপনার আসল জিমেইল লিংক করুন, নাহলে কোড অন্যখানে যাবে!', 'error');
+      }
     } else {
       createNewAccount(null, domain);
     }
@@ -1534,11 +1688,21 @@ function setupEventListeners() {
   });
 
   deleteAddressBtn.addEventListener('click', () => {
+    const dom = mainDomainSelect?.value || 'fldubai.com';
     state.activeAddress = '';
     state.activeToken = '';
     localStorage.removeItem('tmp_address');
     localStorage.removeItem('tmp_token');
-    createNewAccount(null, mainDomainSelect?.value || 'fldubai.com');
+    if (dom === 'gmail.com' || dom === 'googlemail.com') {
+      if (state.linkedGmail) {
+        applyLinkedGmailAlias(dom, `New Alias: {alias} (Routes to ${state.linkedGmail})`);
+      } else {
+        activeEmailText.textContent = 'নিচে আপনার আসল Gmail লিখুন →';
+        if (myRealGmailInput) myRealGmailInput.focus();
+      }
+      return;
+    }
+    createNewAccount(null, dom);
   });
 
   historyDropdownBtn.addEventListener('click', (e) => {
@@ -1739,7 +1903,9 @@ function setupEventListeners() {
     syncChevron.textContent = gmailSyncContent.classList.contains('hidden') ? '▼' : '▲';
   });
 
-  connectGmailSyncBtn.addEventListener('click', connectGmailSync);
+  if (connectGmailSyncBtn) {
+    connectGmailSyncBtn.addEventListener('click', () => connectGmailSync(false));
+  }
 
   closeModalBtn.addEventListener('click', () => messageModal.classList.add('hidden'));
   modalCloseFooterBtn.addEventListener('click', () => messageModal.classList.add('hidden'));

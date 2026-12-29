@@ -170,6 +170,9 @@ const messageCache = new Map(); // Cache to prevent 429 rate limit
 const guerrillaSessions = new Map(); // address -> { sid_token }
 const guerrillaEmailCache = new Map(); // mail_id -> full body text/html
 let activeGmailConfig = null;
+let lastGmailSyncError = null;
+let lastGmailSyncAt = null;
+let gmailMessageCache = { messages: [], timestamp: 0 };
 
 // Helper: Extract OTP verification code from text / subject / html
 function extractOtpCode(text = '', subject = '', html = '') {
@@ -253,61 +256,113 @@ function getGmailBase(email = '') {
   return em;
 }
 
-// Helper: Fetch recent messages from Gmail IMAP
-async function fetchGmailRecentMessages() {
-  if (!activeGmailConfig) return [];
+// Helper: Fetch recent messages from a Gmail IMAP mailbox safely (avoids downloading entire inbox!)
+async function fetchMailboxRecent(connection, boxName, maxCount = 20, sinceDays = 3) {
   try {
-    const connection = await imaps.connect(activeGmailConfig);
-    await connection.openBox('INBOX');
+    await connection.openBox(boxName, true); // read-only
+    const sinceDate = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const imapSince = `${sinceDate.getUTCDate()}-${months[sinceDate.getUTCMonth()]}-${sinceDate.getUTCFullYear()}`;
 
-    const searchCriteria = ['ALL'];
-    const fetchOptions = {
-      bodies: ['HEADER', 'TEXT', ''],
-      markSeen: false,
-      struct: true
-    };
+    let uids = [];
+    try {
+      // Lightweight UID-only search (no bodies downloaded for old emails!)
+      const headerOnlyResults = await connection.search([['SINCE', imapSince]], {
+        bodies: ['HEADER.FIELDS (FROM TO SUBJECT DATE)'],
+        markSeen: false
+      });
+      uids = headerOnlyResults
+        .map(item => item.attributes?.uid)
+        .filter(Boolean)
+        .sort((a, b) => a - b)
+        .slice(-maxCount);
+    } catch (searchErr) {
+      uids = [];
+    }
 
-    const results = await connection.search(searchCriteria, fetchOptions);
-    const recent = results.slice(-25).reverse();
+    if (uids.length === 0) return [];
+
+    // Fetch full raw body ONLY for the newest matching UIDs (fast, low memory)
+    const results = await connection.search([['UID', uids.join(',')]], {
+      bodies: [''],
+      markSeen: false
+    });
+
     const messages = [];
-
-    for (const item of recent) {
+    for (const item of results) {
       const allPart = item.parts.find(p => p.which === '');
       const raw = allPart ? allPart.body : '';
       let parsed = null;
       if (raw) {
-        parsed = await simpleParser(raw);
+        try {
+          parsed = await simpleParser(raw);
+        } catch (parseErr) {}
       }
 
-      const subject = parsed?.subject || item.parts.find(p => p.which === 'HEADER')?.body?.subject?.[0] || '(No Subject)';
-      const from = parsed?.from?.text || item.parts.find(p => p.which === 'HEADER')?.body?.from?.[0] || 'Unknown';
+      const subject = parsed?.subject || '(No Subject)';
+      const from = parsed?.from?.text || 'Unknown';
       const to = parsed?.to?.text || '';
       const text = parsed?.text || '';
       const html = parsed?.html || '';
       const date = parsed?.date || item.attributes?.date || new Date();
-      const code = extractOtpCode(text || html, subject);
+      const createdAtIso = (date instanceof Date && !isNaN(date.getTime()))
+        ? date.toISOString()
+        : new Date().toISOString();
+      const code = extractOtpCode(text, subject, html);
 
       messages.push({
-        id: 'gmail_' + item.attributes.uid,
+        id: `gmail_${boxName.replace(/[^a-z0-9]/gi, '')}_${item.attributes.uid}`,
         uid: item.attributes.uid,
         from: from,
         fromName: parsed?.from?.value?.[0]?.name || from.split('<')[0].trim() || 'Sender',
         to: to,
+        folder: boxName === 'INBOX' ? 'Inbox' : 'Spam',
         subject: subject,
-        intro: text.substring(0, 120),
-        text: text,
-        html: html,
-        createdAt: date,
+        intro: (text || subject).replace(/\s+/g, ' ').trim().substring(0, 140),
+        text: text || subject,
+        html: html || `<div style="padding:15px; font-family:sans-serif; white-space:pre-wrap;">${text || subject}</div>`,
+        createdAt: createdAtIso,
         otpCode: code,
-        source: 'gmail'
+        source: 'gmail',
+        isRealInbox: true
       });
     }
-
-    await connection.end();
     return messages;
-  } catch (err) {
-    console.warn('Gmail IMAP error:', err.message);
+  } catch (boxErr) {
+    console.warn(`Gmail IMAP box [${boxName}] warning:`, boxErr.message);
     return [];
+  }
+}
+
+// Helper: Fetch recent messages from Gmail IMAP (INBOX + Spam, with short cache)
+async function fetchGmailRecentMessages(force = false) {
+  if (!activeGmailConfig) return [];
+  const now = Date.now();
+  if (!force && gmailMessageCache.messages.length > 0 && (now - gmailMessageCache.timestamp < 4500)) {
+    return gmailMessageCache.messages;
+  }
+  let connection = null;
+  try {
+    connection = await imaps.connect(activeGmailConfig);
+    const inboxMsgs = await fetchMailboxRecent(connection, 'INBOX', 20, 3);
+    const spamMsgs = await fetchMailboxRecent(connection, '[Gmail]/Spam', 10, 3);
+
+    const combined = [...inboxMsgs, ...spamMsgs].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    gmailMessageCache = { messages: combined, timestamp: Date.now() };
+    lastGmailSyncError = null;
+    lastGmailSyncAt = new Date().toISOString();
+    return combined;
+  } catch (err) {
+    lastGmailSyncError = err.message || 'IMAP sync failed';
+    console.warn('Gmail IMAP error:', err.message);
+    return gmailMessageCache.messages || [];
+  } finally {
+    if (connection) {
+      try { await connection.end(); } catch (e) {}
+    }
   }
 }
 
@@ -623,13 +678,24 @@ app.get('/api/tempmail/messages', async (req, res) => {
     address.includes('@googlemail.com')
   ) {
     let list = [...testList];
+    const force = req.query.force === '1';
     if (activeGmailConfig) {
       try {
-        const gList = await fetchGmailRecentMessages();
+        const gList = await fetchGmailRecentMessages(force);
         list = [...gList, ...list];
       } catch (e) {}
     }
-    return res.json({ success: true, messages: list, total: list.length });
+    return res.json({
+      success: true,
+      messages: list,
+      total: list.length,
+      gmailSync: {
+        connected: activeGmailConfig !== null,
+        email: activeGmailConfig?.imap?.user || null,
+        error: lastGmailSyncError,
+        lastSyncAt: lastGmailSyncAt
+      }
+    });
   }
 
   // 3. Handle TempMail.Plus (mailto.plus & fexbox.org) Token / Address
@@ -939,6 +1005,15 @@ app.get('/api/tempmail/message/:id', async (req, res) => {
     }
   }
 
+  // Check synced Gmail IMAP messages (from cache)
+  if (messageId.startsWith('gmail_')) {
+    const found = (gmailMessageCache.messages || []).find(m => m.id === messageId);
+    if (found) {
+      return res.json({ success: true, message: found });
+    }
+    return res.status(404).json({ success: false, error: 'Gmail message not in cache yet. Please refresh inbox.' });
+  }
+
   // Check Mailto.plus messages
   if (messageId.startsWith('plus_')) {
     const rawId = messageId.replace('plus_', '');
@@ -1165,7 +1240,7 @@ function generateGmailAliases(rawEmail, count = 50, mode = 'mixed', randomize = 
   let [user, dom] = rawEmail.toLowerCase().trim().split('@');
   if (!user) user = 'a';
   user = user.replace(/\./g, '').split('+')[0];
-  domain = (dom && dom.includes('gmail.con')) ? 'gmail.con' : (dom && dom.includes('googlemail.com')) ? 'googlemail.com' : 'gmail.com';
+  const domain = (dom && dom.includes('gmail.con')) ? 'gmail.con' : (dom && dom.includes('googlemail.com')) ? 'googlemail.com' : 'gmail.com';
 
   const results = new Set();
   const len = user.length;
@@ -1247,63 +1322,90 @@ app.post('/api/gmail/generate', (req, res) => {
 // -------------------------------------------------------------
 
 app.post('/api/gmail/connect', async (req, res) => {
-  const { email, appPassword } = req.body;
+  const { email, appPassword } = req.body || {};
 
   if (!email || !appPassword) {
-    return res.status(400).json({ success: false, error: 'Email and Google App Password are required' });
+    return res.status(400).json({ success: false, error: 'Email and 16-character Google App Password are required' });
   }
 
-  const cleanPass = appPassword.replace(/\s+/g, '');
+  let cleanEmail = String(email).trim().toLowerCase();
+  if (!cleanEmail.includes('@')) cleanEmail += '@gmail.com';
+  const cleanPass = String(appPassword).replace(/\s+/g, '');
 
   const config = {
     imap: {
-      user: email.trim(),
+      user: cleanEmail,
       password: cleanPass,
       host: 'imap.gmail.com',
       port: 993,
       tls: true,
-      authTimeout: 8000,
-      tlsOptions: { rejectUnauthorized: false }
+      authTimeout: 10000,
+      connTimeout: 10000,
+      tlsOptions: { rejectUnauthorized: true, servername: 'imap.gmail.com' }
     }
   };
 
+  let connection = null;
   try {
-    const connection = await imaps.connect(config);
-    await connection.openBox('INBOX');
+    connection = await imaps.connect(config);
+    await connection.openBox('INBOX', true);
     await connection.end();
+    connection = null;
 
     activeGmailConfig = config;
+    lastGmailSyncError = null;
+    lastGmailSyncAt = new Date().toISOString();
+    gmailMessageCache = { messages: [], timestamp: 0 };
 
     res.json({
       success: true,
+      email: cleanEmail,
       message: 'Gmail IMAP connected successfully!'
     });
   } catch (error) {
+    if (connection) {
+      try { await connection.end(); } catch (e) {}
+    }
+    const errText = String(error?.message || '').toLowerCase();
+    let friendly = 'Gmail connection failed. 16-অক্ষরের Google App Password দিন (সাধারণ Gmail পাসওয়ার্ড কাজ করে না)।';
+    if (errText.includes('timeout') || errText.includes('enotfound') || errText.includes('econnrefused')) {
+      friendly = 'Google IMAP সার্ভারে কানেক্ট করা যায়নি (নেটওয়ার্ক টাইমআউট)। আবার চেষ্টা করুন।';
+    } else if (errText.includes('application-specific password') || errText.includes('invalid credentials') || errText.includes('auth')) {
+      friendly = 'ভুল Email বা App Password! Google Account → Security → 2-Step Verification চালু করে নতুন 16-অক্ষরের App Password বানিয়ে দিন।';
+    }
     res.status(400).json({
       success: false,
-      error: 'Gmail connection failed. Make sure you use a 16-character Google App Password (not your normal password).'
+      error: friendly
     });
   }
 });
 
 app.get('/api/gmail/disconnect', (req, res) => {
   activeGmailConfig = null;
+  lastGmailSyncError = null;
+  lastGmailSyncAt = null;
+  gmailMessageCache = { messages: [], timestamp: 0 };
   res.json({ success: true, message: 'Disconnected from Gmail' });
 });
 
 app.get('/api/gmail/status', (req, res) => {
   res.json({
     connected: activeGmailConfig !== null,
-    email: activeGmailConfig?.imap?.user || null
+    email: activeGmailConfig?.imap?.user || null,
+    error: lastGmailSyncError,
+    lastSyncAt: lastGmailSyncAt
   });
 });
 
 app.get('/api/gmail/messages', async (req, res) => {
   try {
-    const messages = await fetchGmailRecentMessages();
+    const messages = await fetchGmailRecentMessages(req.query.force === '1');
     res.json({
       success: true,
-      messages: messages
+      messages: messages,
+      connected: activeGmailConfig !== null,
+      email: activeGmailConfig?.imap?.user || null,
+      error: lastGmailSyncError
     });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
