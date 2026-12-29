@@ -370,27 +370,37 @@ async function fetchGmailRecentMessages(force = false) {
 // 1. MAIL API (Multi-provider: Mail.tm + Guerrilla + Gmail)
 // -------------------------------------------------------------
 
+const TEMPMAIL_PLUS_DOMAINS = [
+  'mailto.plus',
+  'fexbox.org',
+  'fexpost.com',
+  'merepost.com',
+  'fextemp.com',
+  'mailbox.in.ua',
+  'rover.info',
+  'chitthi.in',
+  'any.pink'
+];
+
+function isTempMailPlusDomain(domainOrEmail = '') {
+  const clean = String(domainOrEmail || '').trim().toLowerCase();
+  const dom = clean.includes('@') ? clean.split('@').pop() : clean.replace(/^@+/, '');
+  return TEMPMAIL_PLUS_DOMAINS.includes(dom);
+}
+
 // Fetch active domains
 app.get('/api/tempmail/domains', async (req, res) => {
-  let mailTmDomains = [];
-  try {
-    const response = await axios.get('https://api.mail.tm/domains', {
-      timeout: 5000,
-      headers: { 'User-Agent': 'TempMailPro/1.0' }
-    });
-    const domains = response.data['hydra:member'] || [];
-    mailTmDomains = domains.filter(d => d.isActive).map(d => d.domain);
-  } catch (error) {
-    mailTmDomains = ['fldubai.com'];
-  }
-
   const allDomains = [
-    'fldubai.com',         // Fly Dubai Business - 100% Real Live
-    'mailto.plus',         // Mailto Plus - 100% Real Live Inbox
+    'mailto.plus',         // Mailto Plus - 100% Real Live Inbox (No password needed)
     'fexbox.org',          // FexBox Org - 100% Real Live Inbox
+    'fexpost.com',         // FexPost Com - 100% Real Live Inbox
+    'merepost.com',        // MerePost Com - 100% Real Live Inbox
+    'fextemp.com',         // FexTemp Com - 100% Real Live Inbox
+    'mailbox.in.ua',       // Mailbox IN UA - 100% Real Live Inbox
+    'fldubai.com',         // Fly Dubai Business (Auto-fallback to mailto.plus if unavailable)
     'gmail.com',           // Official Google Gmail (@gmail.com)
     'googlemail.com',      // Official Google Domain
-    'gmail.con',           // Google Gmail .con (@gmail.con)
+    'gmail.con',           // Google Gmail .con (Note: typo domain)
     'a@gmail.com',         // Direct a@gmail.com
     'a@gmail.con'          // Direct a@gmail.con
   ];
@@ -555,8 +565,8 @@ app.post('/api/tempmail/create', async (req, res) => {
       });
     }
 
-    // 2. TempMail.Plus Provider (mailto.plus & fexbox.org)
-    if (cleanDomain === 'mailto.plus' || cleanDomain === 'fexbox.org') {
+    // 2. TempMail.Plus Provider (9 verified real live domains — zero password needed!)
+    if (isTempMailPlusDomain(cleanDomain)) {
       if (!isCustom && usedEmails.has(`${username}@${cleanDomain}`)) {
         username = generateUniqueUsername(cleanDomain);
       }
@@ -698,11 +708,10 @@ app.get('/api/tempmail/messages', async (req, res) => {
     });
   }
 
-  // 3. Handle TempMail.Plus (mailto.plus & fexbox.org) Token / Address
+  // 3. Handle TempMail.Plus Token / Address (all 9 verified live domains)
   if (
     (token && token.startsWith('plus_token_')) ||
-    address.endsWith('@mailto.plus') ||
-    address.endsWith('@fexbox.org')
+    isTempMailPlusDomain(address)
   ) {
     try {
       const plusHeaders = {

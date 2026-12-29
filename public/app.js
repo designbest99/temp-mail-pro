@@ -437,11 +437,9 @@ function updateDomainNoticeUI(domain) {
     if (domain && domain.includes('gmail.con')) {
       domainStatusText.innerHTML = '<strong class="text-rose-400">সতর্কতা (@gmail.con):</strong> <code class="text-rose-300">gmail.con</code> কোনো আসল Google ডোমেইন নয় (ইমেইল বাউন্স করবে)। আসল কোডের জন্য আপনার <strong>@gmail.com</strong> লিংক করুন অথবা <strong>@mailto.plus</strong> নিন।';
     } else if (state.linkedGmail) {
-      domainStatusText.innerHTML = state.isGmailSynced
-        ? `<strong class="text-emerald-400">Gmail Live Sync Active:</strong> <code class="text-indigo-300">${escapeHtml(state.linkedGmail)}</code>-এর ডট-অ্যালিয়াসে আসা আসল কোড নিচে সরাসরি দেখাবে!`
-        : `<strong class="text-amber-400">Gmail Dot Alias Mode:</strong> আসল কোড আপনার <code class="text-emerald-300">${escapeHtml(state.linkedGmail)}</code> অ্যাপে যাবে। এখানেই দেখতে চাইলে নিচে <strong>16-char App Password</strong> দিয়ে Live Sync করুন।`;
+      domainStatusText.innerHTML = `<strong class="text-emerald-400">Gmail Dot Alias Ready:</strong> আসল কোড আপনার <code class="text-emerald-300">${escapeHtml(state.linkedGmail)}</code>-এর Inbox/Spam-এ যাবে। (অথবা নিচের <strong>@mailto.plus / @fexbox.org / @fexpost.com</strong> বাটনে চাপ দিলে আসল কোড সরাসরি এখানেই আসবে!)`;
     } else {
-      domainStatusText.innerHTML = '<strong class="text-amber-400">Gmail Mode:</strong> র‍্যান্ডম Gmail-এ আপনার কাছে কোড আসবে না! নিচে আপনার <strong>আসল জিমেইল</strong> লিখে <strong>"জিমেইল লিংক করুন"</strong> দিন।';
+      domainStatusText.innerHTML = '<strong class="text-amber-400">সহজ টিপস:</strong> কোনো পাসওয়ার্ড ছাড়াই আসল কোড সরাসরি এই অ্যাপে পেতে নিচের <strong>@mailto.plus / @fexbox.org / @fexpost.com</strong> বাটনে ক্লিক করুন!';
     }
     if (quickSwitchRealBtn) quickSwitchRealBtn.classList.remove('hidden');
     if (gmailLinkCard) gmailLinkCard.classList.remove('hidden');
@@ -540,7 +538,7 @@ async function initApp() {
 
     fetchMessages();
   } else {
-    createNewAccount(null, 'fldubai.com');
+    createNewAccount(null, 'mailto.plus');
   }
 
   startCountdownLoop();
@@ -555,14 +553,18 @@ async function fetchAvailableDomains() {
       state.availableDomains = data.domains;
       
       const domainLabels = {
-        'fldubai.com': '⭐ @fldubai.com (Fly Dubai Business - 100% Real Live Inbox)',
-        'mailto.plus': '⚡ @mailto.plus (Mailto Plus - 100% Real Live Inbox)',
+        'mailto.plus': '⚡ @mailto.plus (Mailto Plus - 100% Real Live, Fastest)',
         'fexbox.org': '🛡️ @fexbox.org (FexBox Org - 100% Real Live Inbox)',
+        'fexpost.com': '🚀 @fexpost.com (FexPost - 100% Real Live Inbox)',
+        'merepost.com': '🌐 @merepost.com (MerePost - 100% Real Live Inbox)',
+        'fextemp.com': '📬 @fextemp.com (FexTemp - 100% Real Live Inbox)',
+        'mailbox.in.ua': '📩 @mailbox.in.ua (Mailbox - 100% Real Live Inbox)',
+        'fldubai.com': '⭐ @fldubai.com (Fly Dubai Business - Auto Fallback)',
         'googlemail.com': '🔴 @googlemail.com (Official Google Domain)',
-        'gmail.com': '🔴 @gmail.com / a@gmail.com (Google Mail .com)',
-        'gmail.con': '🔴 @gmail.con / a@gmail.con (Google Mail .con)',
+        'gmail.com': '🔴 @gmail.com (Your Gmail Dot Alias)',
+        'gmail.con': '⚠️ @gmail.con (Invalid typo domain)',
         'a@gmail.com': '🔥 a@gmail.com (Direct a@gmail.com)',
-        'a@gmail.con': '🔥 a@gmail.con (Direct a@gmail.con)'
+        'a@gmail.con': '⚠️ a@gmail.con (Invalid typo domain)'
       };
 
       const gmailList = ['gmail.com', 'googlemail.com', 'gmail.con', 'a@gmail.com', 'a@gmail.con'];
@@ -580,10 +582,10 @@ async function fetchAvailableDomains() {
       }).join('');
 
       const optionsHtml = `
-        <optgroup label="⚡ 100% Real Live Inboxes (ফেসবুক, মেটা, টিকটক থেকে সরাসরি আসল কোড আসে)">
+        <optgroup label="⚡ 100% Real Live Inboxes (কোনো পাসওয়ার্ড ছাড়াই আসল কোড এখানে আসে)">
           ${liveOptionsHtml}
         </optgroup>
-        <optgroup label="🔴 Google Gmail Aliases (জিমেইল ডট-অ্যালিয়াস ও টেস্ট টুল)">
+        <optgroup label="🔴 Google Gmail Aliases (জিমেইল ডট-অ্যালিয়াস)">
           ${gmailOptionsHtml}
         </optgroup>
       `;
@@ -594,13 +596,13 @@ async function fetchAvailableDomains() {
       // Sync selected domain with current active email address so they always match
       if (state.activeAddress && state.activeAddress.includes('@')) {
         const addrDomain = state.activeAddress.split('@')[1];
-        if (addrDomain && (addrDomain === 'fldubai.com' || addrDomain === 'mailto.plus' || addrDomain === 'fexbox.org' || addrDomain.includes('gmail.'))) {
+        if (addrDomain && (liveList.includes(addrDomain) || addrDomain.includes('gmail.'))) {
           state.selectedDomain = addrDomain;
         } else {
-          state.selectedDomain = 'fldubai.com';
+          state.selectedDomain = 'mailto.plus';
         }
-      } else if (!state.selectedDomain || !['fldubai.com', 'mailto.plus', 'fexbox.org'].includes(state.selectedDomain)) {
-        state.selectedDomain = 'fldubai.com';
+      } else if (!state.selectedDomain || (!liveList.includes(state.selectedDomain) && !state.selectedDomain.includes('gmail.'))) {
+        state.selectedDomain = 'mailto.plus';
       }
 
       if (mainDomainSelect) {
@@ -1590,6 +1592,15 @@ function setupEventListeners() {
       inlineSyncGmailPass.type = inlineSyncGmailPass.type === 'password' ? 'text' : 'password';
     });
   }
+
+  document.querySelectorAll('.quick-live-domain-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const dom = btn.dataset.domain || 'mailto.plus';
+      if (mainDomainSelect) mainDomainSelect.value = dom;
+      updateDomainNoticeUI(dom);
+      createNewAccount(null, dom);
+    });
+  });
 
   if (mainDomainSelect) {
     mainDomainSelect.addEventListener('change', () => {
